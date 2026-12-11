@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stands &amp; Homes security test</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:640px;margin:0 auto;padding:16px;background:#f6f7f9;color:#111}
+  h1{font-size:20px;margin:0 0 4px}
+  p.s{color:#555;font-size:13px;margin:0 0 12px}
+  fieldset{border:1px solid #d5d8de;border-radius:10px;margin:0 0 12px;padding:10px;background:#fff}
+  legend{font-weight:600;font-size:13px;padding:0 6px}
+  input{width:100%;box-sizing:border-box;padding:9px;margin:4px 0;border:1px solid #c5c9d1;border-radius:8px;font-size:14px}
+  button{padding:12px 16px;border:0;border-radius:8px;background:#0b3d91;color:#fff;font-size:15px;font-weight:600;width:100%;margin:4px 0}
+  button.g{background:#555}
+  .t{background:#fff;border-left:5px solid #bbb;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:14px}
+  .t.pass{border-color:#1a9a4a}.t.fail{border-color:#d62828;background:#fff1f1}.t.skip{border-color:#e0a100}
+  .t b{display:block}.t small{color:#555}
+  #sum{font-size:17px;font-weight:700;margin:10px 0}
+</style>
+</head>
+<body>
+<h1>Stands &amp; Homes security test</h1>
+<p class="s">Use two TEST accounts, never real customers. Every test should say PASS.</p>
+
+<fieldset><legend>Supabase</legend>
+  <input id="url" value="https://zdzzspbcjzlzpjyxsazu.supabase.co">
+  <input id="key" placeholder="Publishable (anon) key, never the secret key">
+</fieldset>
+<fieldset><legend>Seller A (test account)</legend>
+  <input id="ae" placeholder="Email" type="email"><input id="ap" placeholder="Password" type="password">
+</fieldset>
+<fieldset><legend>Buyer B (test account)</legend>
+  <input id="be" placeholder="Email" type="email"><input id="bp" placeholder="Password" type="password">
+</fieldset>
+<fieldset><legend>Admin (you, optional, enables admin tests and cleanup)</legend>
+  <input id="de" placeholder="Admin email" type="email"><input id="dp" placeholder="Admin password" type="password">
+</fieldset>
+
+<button class="g" id="signup">1. Create test accounts A and B (first time only)</button>
+<button id="run">2. Run all tests</button>
+<div id="sum"></div>
+<div id="out"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const out=$('out'); let P=0,F=0,S=0;
+function add(name,status,note){
+  const d=document.createElement('div'); d.className='t '+status;
+  d.innerHTML='<b>'+(status==='pass'?'PASS':status==='fail'?'FAIL':'SKIPPED')+': '+name+'</b>'+(note?'<small>'+note+'</small>':'');
+  out.appendChild(d);
+  if(status==='pass')P++; else if(status==='fail')F++; else S++;
+  $('sum').textContent=P+' passed, '+F+' failed'+(S?', '+S+' skipped':'');
+  $('sum').style.color=F?'#d62828':'#1a9a4a';
+}
+async function t(name,fn){
+  try{const r=await fn(); add(name,r.pass?'pass':'fail',r.note||'');}
+  catch(e){add(name,'fail','Error: '+(e.message||e));}
+}
+function mk(){
+  const url=$('url').value.trim(),key=$('key').value.trim();
+  return ()=>supabase.createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+}
+async function login(make,email,pw){
+  const c=make(); const {data,error}=await c.auth.signInWithPassword({email,password:pw});
+  if(error) throw new Error('Login failed for '+email+': '+error.message);
+  return {c,id:data.user.id};
+}
+$('signup').onclick=async()=>{
+  const make=mk(); out.innerHTML='';
+  for(const [e,p] of [[$('ae').value,$('ap').value],[$('be').value,$('bp').value]]){
+    const {error}=await make().auth.signUp({email:e,password:p});
+    add('Sign up '+e, error?'fail':'pass', error?error.message:'If Supabase asks for email confirmation, confirm both emails (or turn confirmation off for testing).');
+  }
+};
+$('run').onclick=async()=>{
+  out.innerHTML='';P=F=S=0;$('sum').textContent='Running...';
+  const key=$('key').value.trim();
+  if(/sb_secret|service_role/i.test(key)||key.split('.').length===3&&atob(key.split('.')[1]||'').includes('service_role')){
+    add('Key check','fail','That looks like a SECRET key. Use only the publishable key.');return;}
+  const make=mk(); let A,B,D=null;
+  try{A=await login(make,$('ae').value,$('ap').value);B=await login(make,$('be').value,$('bp').value);}
+  catch(e){add('Login','fail',e.message);return;}
+  if($('de').value){try{D=await login(make,$('de').value,$('dp').value);}catch(e){add('Admin login','fail',e.message);}}
+  const anon=make(); let L=null; const stamp=Date.now();
+  const docPath=A.id+'/test-'+stamp+'.txt', photoPath=A.id+'/test-'+stamp+'.txt';
+  const blob=()=>new Blob(['security test'],{type:'text/plain'});
+
+  // ----- LISTINGS -----
+  await t('A can post a listing, and it cannot be created as Verified',async()=>{
+    const {data,error}=await A.c.from('listings').insert({seller_id:A.id,title:'TEST listing',price:1,verified:true,verification_status:'verified'}).select();
+    if(error||!data?.length) return {pass:false,note:'Insert failed: '+(error?.message||'no row')+'. Check column names match the SQL.'};
+    L=data[0].id; return {pass:data[0].verified===false,note:'verified = '+data[0].verified};
+  });
+  if(!L){add('Remaining tests','skip','Need the first test to pass so a test listing exists.');return;}
+  await t('A can edit own listing',async()=>{
+    const {data}=await A.c.from('listings').update({title:'TEST edited'}).eq('id',L).select();
+    return {pass:!!data?.length};
+  });
+  await t('A cannot mark own listing Verified',async()=>{
+    await A.c.from('listings').update({verified:true,verification_status:'verified'}).eq('id',L);
+    const {data}=await A.c.from('listings').select('verified').eq('id',L).single();
+    return {pass:data.verified===false,note:'verified = '+data.verified};
+  });
+  await t('B cannot edit A\'s listing',async()=>{
+    const {data}=await B.c.from('listings').update({title:'HACKED'}).eq('id',L).select();
+    return {pass:!data?.length};
+  });
+  await t('B cannot delete A\'s listing',async()=>{
+    await B.c.from('listings').delete().eq('id',L);
+    const {data}=await A.c.from('listings').select('id').eq('id',L);
+    return {pass:!!data?.length};
+  });
+  await t('Anyone (logged out) can view listings',async()=>{
+    const {data}=await anon.from('listings').select('id').eq('id',L);
+    return {pass:!!data?.length};
+  });
+
+  // ----- PROFILES -----
+  await t('B cannot read A\'s private profile',async()=>{
+    const {data}=await B.c.from('profiles').select('*').eq('id',A.id);
+    return {pass:!data?.length};
+  });
+  await t('B cannot make themselves admin',async()=>{
+    await B.c.from('profiles').update({is_admin:true}).eq('id',B.id);
+    const {data}=await B.c.from('profiles').select('is_admin').eq('id',B.id).single();
+    return {pass:data?.is_admin===false};
+  });
+
+  // ----- MESSAGES -----
+  let mid=null;
+  await t('A can message B, and B can read it',async()=>{
+    const {data,error}=await A.c.from('messages').insert({listing_id:L,sender_id:A.id,receiver_id:B.id,body:'test message'}).select();
+    if(error||!data?.length) return {pass:false,note:error?.message};
+    mid=data[0].id;
+    const r=await B.c.from('messages').select('id').eq('id',mid);
+    return {pass:!!r.data?.length};
+  });
+  await t('Logged-out visitors cannot read messages',async()=>{
+    const {data}=await anon.from('messages').select('id');
+    return {pass:!data?.length};
+  });
+  await t('B cannot send a message pretending to be A',async()=>{
+    const {data,error}=await B.c.from('messages').insert({listing_id:L,sender_id:A.id,receiver_id:B.id,body:'fake'}).select();
+    return {pass:!!error||!data?.length};
+  });
+  await t('B cannot edit or delete messages',async()=>{
+    await B.c.from('messages').update({body:'changed'}).eq('id',mid);
+    await B.c.from('messages').delete().eq('id',mid);
+    const {data}=await A.c.from('messages').select('body').eq('id',mid);
+    return {pass:data?.[0]?.body==='test message'};
+  });
+
+  // ----- VERIFICATION DOCUMENTS (most important) -----
+  await t('A can upload papers to the private bucket',async()=>{
+    const {error}=await A.c.storage.from('verification-docs').upload(docPath,blob());
+    return {pass:!error,note:error?.message};
+  });
+  await t('A can open own papers',async()=>{
+    const {data,error}=await A.c.storage.from('verification-docs').download(docPath);
+    return {pass:!error&&!!data};
+  });
+  await t('B CANNOT open A\'s papers',async()=>{
+    const {data,error}=await B.c.storage.from('verification-docs').download(docPath);
+    return {pass:!!error||!data};
+  });
+  await t('Direct public link to A\'s papers does NOT work',async()=>{
+    const r=await fetch($('url').value.trim()+'/storage/v1/object/public/verification-docs/'+docPath);
+    return {pass:r.status!==200,note:'HTTP '+r.status+(r.status===200?': bucket is PUBLIC, fix immediately!':'')};
+  });
+  await t('B cannot upload into A\'s folder',async()=>{
+    const {error}=await B.c.storage.from('verification-docs').upload(A.id+'/b-'+stamp+'.txt',blob());
+    return {pass:!!error};
+  });
+  await t('A cannot approve own papers',async()=>{
+    const {data,error}=await A.c.from('verification_documents').insert({seller_id:A.id,listing_id:L,file_path:docPath,status:'approved'}).select();
+    if(error||!data?.length) return {pass:false,note:'Could not insert record: '+(error?.message||'')};
+    return {pass:data[0].status==='pending',note:'status = '+data[0].status};
+  });
+  await t('B cannot see A\'s document records',async()=>{
+    const {data}=await B.c.from('verification_documents').select('id').eq('seller_id',A.id);
+    return {pass:!data?.length};
+  });
+
+  // ----- PHOTOS -----
+  await t('A can upload a photo, and anyone can view it',async()=>{
+    const up=await A.c.storage.from('listing-photos').upload(photoPath,blob());
+    if(up.error) return {pass:false,note:up.error.message};
+    const r=await fetch($('url').value.trim()+'/storage/v1/object/public/listing-photos/'+photoPath);
+    return {pass:r.status===200,note:'HTTP '+r.status};
+  });
+  await t('B cannot upload photos into A\'s folder',async()=>{
+    const {error}=await B.c.storage.from('listing-photos').upload(A.id+'/b-'+stamp+'.txt',blob());
+    return {pass:!!error};
+  });
+
+  // ----- ADMIN -----
+  if(D){
+    await t('Admin can open A\'s papers',async()=>{
+      const {data,error}=await D.c.storage.from('verification-docs').download(docPath);
+      return {pass:!error&&!!data,note:error?.message||'If this fails, make sure your account is set as admin.'};
+    });
+    await t('Admin can mark A\'s listing Verified',async()=>{
+      await D.c.from('listings').update({verified:true,verification_status:'verified'}).eq('id',L);
+      const {data}=await anon.from('listings').select('verified').eq('id',L).single();
+      return {pass:data.verified===true};
+    });
+  } else {
+    add('Admin tests','skip','Add your admin login above to test these and clean up test files.');
+  }
+
+  // ----- CLEANUP -----
+  try{
+    await A.c.from('listings').delete().eq('id',L);
+    await A.c.storage.from('listing-photos').remove([photoPath]);
+    if(D) await D.c.storage.from('verification-docs').remove([docPath]);
+    add('Cleanup','pass',D?'Test listing and files removed.':'Test listing removed. Delete the test file in verification-docs manually (only admin can).');
+  }catch(e){add('Cleanup','skip',e.message);}
+};
+</script>
+</body>
+</html>
