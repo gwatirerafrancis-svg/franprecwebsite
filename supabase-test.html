@@ -1,1 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supabase Test | Franprec</title>
+<style>
+  body{margin:0;font-family:Arial,sans-serif;background:#0b1b3a;color:#fff;padding:20px}
+  .box{max-width:480px;margin:0 auto}
+  h1{color:#d4af37;font-size:22px}
+  input,button{width:100%;padding:14px;font-size:16px;border-radius:8px;border:0;box-sizing:border-box;margin-top:10px}
+  button{background:#d4af37;color:#0b1b3a;font-weight:bold}
+  #status{margin-top:14px;padding:12px;border-radius:8px;background:#16294f;font-size:14px}
+  ul{padding-left:20px}
+  li{margin:6px 0}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Supabase Connection Test</h1>
+  <div id="status">Checking connection...</div>
+  <input id="name" type="text" placeholder="Type a test name">
+  <button id="save">Save to Supabase</button>
+  <h3>Saved entries</h3>
+  <ul id="list"></ul>
+</div>
 
+<script>
+  var SUPABASE_URL = "https://zdzzspbcjzlzpjyxsazu.supabase.co";
+  var SUPABASE_KEY = "PASTE_YOUR_PUBLISHABLE_KEY_HERE"; // publishable key only, never the secret key
+
+  var statusEl = document.getElementById("status");
+  var listEl = document.getElementById("list");
+
+  function headers(){
+    return {
+      "apikey": SUPABASE_KEY,
+      "Authorization": "Bearer " + SUPABASE_KEY,
+      "Content-Type": "application/json"
+    };
+  }
+
+  async function loadEntries(){
+    try{
+      var r = await fetch(SUPABASE_URL + "/rest/v1/test_leads?select=id,name,created_at&order=id.desc&limit=10", {headers: headers()});
+      if(!r.ok){ throw new Error("HTTP " + r.status + " - " + (await r.text())); }
+      var rows = await r.json();
+      statusEl.textContent = "Connected to Supabase. Rows found: " + rows.length;
+      listEl.innerHTML = "";
+      rows.forEach(function(row){
+        var li = document.createElement("li");
+        li.textContent = row.name + " (" + new Date(row.created_at).toLocaleString() + ")";
+        listEl.appendChild(li);
+      });
+    }catch(e){
+      statusEl.textContent = "Connection failed: " + e.message;
+    }
+  }
+
+  document.getElementById("save").addEventListener("click", async function(){
+    var name = document.getElementById("name").value.trim();
+    if(!name){ statusEl.textContent = "Type a name first."; return; }
+    try{
+      var h = headers();
+      h["Prefer"] = "return=minimal";
+      var r = await fetch(SUPABASE_URL + "/rest/v1/test_leads", {method:"POST", headers:h, body:JSON.stringify({name:name})});
+      if(!r.ok){ throw new Error("HTTP " + r.status + " - " + (await r.text())); }
+      document.getElementById("name").value = "";
+      await loadEntries();
+      statusEl.textContent = "Saved! " + statusEl.textContent;
+    }catch(e){
+      statusEl.textContent = "Save failed: " + e.message;
+    }
+  });
+
+  loadEntries();
+</script>
+</body>
+</html>
