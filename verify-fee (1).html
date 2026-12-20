@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seller verification</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#f3f1ec;--ink:#1d2a24;--mut:#66726b;--card:#fff;--line:#d9d5ca;--g:#1f6b4a;--g2:#e3f1ea;--amb:#b7791f;--amb2:#fbf0d9;--red:#a63a2b}
+@media (prefers-color-scheme:dark){:root{--bg:#141a17;--ink:#eef2ef;--mut:#9aa7a0;--card:#1c2420;--line:#2e3a34;--g:#4fb386;--g2:#1d3329;--amb:#e0a84a;--amb2:#33291a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,serif}
+.wrap{max-width:480px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:24px;margin:8px 0 4px}h2{font-size:18px;margin:0 0 8px}p{margin:0 0 12px}
+.mut{color:var(--mut);font:14px system-ui,sans-serif}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:14px 0}
+label{display:block;font:600 14px system-ui,sans-serif;margin:12px 0 4px}
+input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+button{font:600 16px system-ui,sans-serif;border:0;border-radius:8px;padding:14px;width:100%;margin-top:14px;background:var(--g);color:#fff;cursor:pointer}
+button.alt{background:transparent;color:var(--g);border:1px solid var(--g)}
+button.sm{width:auto;padding:8px 12px;margin:8px 6px 0 0;font-size:14px}
+button:disabled{opacity:.6}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--amb);outline-offset:2px}
+.fee{font-size:34px;font-weight:700;margin:4px 0}
+.pay{background:var(--g2);border-radius:8px;padding:12px 14px;font:15px system-ui,sans-serif}
+.badge{display:inline-block;padding:3px 10px;border-radius:20px;font:600 13px system-ui,sans-serif;background:var(--amb2);color:var(--amb)}
+.badge.verified{background:var(--g2);color:var(--g)}.badge.rejected{background:#f6dcd7;color:var(--red)}
+.ph{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.ph img{width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+details.pn{margin-top:14px;font:14px/1.5 system-ui,sans-serif}details.pn summary{cursor:pointer;font-weight:600;color:var(--g)}details.pn h3{font-size:14px;margin:12px 0 2px}details.pn p{margin:0 0 6px}
+.chk{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font:14px system-ui,sans-serif}.chk input{width:auto;margin-top:3px}
+.hide{display:none}.err{color:var(--red);font:14px system-ui,sans-serif;margin-top:8px}
+.row{border-top:1px solid var(--line);padding:12px 0;font:15px system-ui,sans-serif}
+.row:first-of-type{border-top:0}
+.top{display:flex;justify-content:space-between;align-items:center}
+.top button{width:auto;margin:0;padding:6px 12px;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><div class="mut">Stands &amp; Homes · Masvingo</div><button id="out" class="alt hide" onclick="signOut()">Sign out</button></div>
+  <h1>Seller verification</h1>
+
+  <section class="card"><h2>Verified listings</h2><div id="pub" class="mut">Loading…</div></section>
+
+  <section id="auth" class="card">
+    <h2>Sign in to list a property</h2>
+    <label for="em">Email</label><input id="em" type="email" autocomplete="email">
+    <label for="pw">Password (6+ characters)</label><input id="pw" type="password" autocomplete="current-password">
+    <div id="ea" class="err"></div>
+    <button onclick="signIn()">Sign in</button>
+    <button class="alt" onclick="signUp()">Create account</button>
+  </section>
+
+  <div id="app" class="hide">
+    <section id="form" class="card">
+      <h2>New verification</h2>
+      <label for="type">Type</label><select id="type"><option>Stand</option><option>House</option></select>
+      <label for="area">Area in Masvingo</label><input id="area" placeholder="e.g. Rujeko">
+      <label for="price">Asking price (USD)</label><input id="price" type="number" inputmode="numeric">
+      <label for="phone">Your WhatsApp number</label><input id="phone" type="tel" placeholder="07...">
+      <label for="desc">Short description</label><input id="desc" placeholder="e.g. 300m² stand, water and electricity nearby">
+      <label for="ph">Photos (up to 4)</label><input id="ph" type="file" accept="image/*" multiple>
+      <label for="idf">Your ID (photo or PDF) — kept private</label><input id="idf" type="file" accept="image/*,application/pdf">
+      <label for="pf">Property papers: title deed, agreement of sale or council letter (up to 3) — kept private</label><input id="pf" type="file" accept="image/*,application/pdf" multiple>
+      <p class="mut" style="margin-top:8px">Only the owner of this service can see your ID and papers. They are never shown to buyers.</p>
+      <details class="pn" id="privacy">
+        <summary>Privacy notice</summary>
+        <h3>Who we are</h3>
+        <p>Stands &amp; Homes, run by Franprec Salesmanship in Masvingo, Zimbabwe. Questions or requests: WhatsApp 0713024131.</p>
+        <h3>What we collect</h3>
+        <p>Your email, WhatsApp number, property details and photos, a copy of your ID, your property papers, and your EcoCash confirmation code.</p>
+        <h3>Why</h3>
+        <p>To verify that you are who you say you are and that the property is genuine, to confirm your verification fee, and to show your listing to buyers once it is verified.</p>
+        <h3>Who can see it</h3>
+        <p>Your ID and papers are private. Only the service owner can open them. They are never shown to buyers or other sellers. Once your listing is verified, buyers can see the property details, photos and your WhatsApp number, so they can contact you.</p>
+        <h3>How long we keep it</h3>
+        <p>We delete your ID and papers once the verification check is finished, whether the listing is verified or rejected. Your listing and photos stay until you ask us to remove them.</p>
+        <h3>Your rights</h3>
+        <p>You can ask to see, correct or delete your information at any time by messaging us on WhatsApp. We do not sell your information.</p>
+      </details>
+      <label class="chk"><input type="checkbox" id="agree"> <span>I have read the privacy notice and agree to my ID, papers and listing details being used as described.</span></label>
+      <div id="e1" class="err"></div>
+      <button onclick="toFee()">Continue to verification fee</button>
+    </section>
+
+    <section id="payc" class="card hide">
+      <h2>Verification fee</h2>
+      <p class="mut">Every listing is checked before buyers see it: your ID, the papers, and a site visit.</p>
+      <div class="fee" id="fee"></div>
+      <div class="pay">Pay by EcoCash to <b id="num"></b><br>Reference: <b id="ref"></b></div>
+      <label for="code">EcoCash confirmation code</label><input id="code">
+      <div id="e2" class="err"></div>
+      <button id="paid" onclick="submitPay()">I have paid</button>
+      <button class="alt" onclick="show('form')">Back</button>
+    </section>
+
+    <section class="card"><h2>My verifications</h2><div id="mine" class="mut">Loading…</div></section>
+
+    <section class="card"><h2>Enquiries on my listings</h2><div id="enq" class="mut">Loading…</div></section>
+
+    <section id="admin" class="card hide" style="border-style:dashed">
+      <h2>Owner panel</h2><div id="all" class="mut">Loading…</div>
+    </section>
+  </div>
+</div>
+
+<script>
+// ---- Settings ----
+const SUPABASE_URL = "https://zdzzspbcjzlzpjyxsazu.supabase.co";
+const SUPABASE_KEY = "PASTE_YOUR_PUBLISHABLE_KEY_HERE";
+const BUCKET = "listing-photos";
+const DOCS = "seller-docs";
+const PRIVACY_VERSION = "2026-12-14"; // change this date whenever you edit the privacy notice
+const FEE_USD = 10;
+const ECOCASH_NUMBER = "0773204641";
+const WHATSAPP = "263713024131";
+// ------------------
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const LABEL = {payment_pending:"Waiting for payment check", paid:"Payment confirmed", visit_booked:"Site visit booked", verified:"Verified", rejected:"Rejected"};
+let data = {}, ref = "", isAdmin = false;
+$("fee").textContent = "$" + FEE_USD; $("num").textContent = ECOCASH_NUMBER;
+
+function show(n){ $("form").classList.toggle("hide", n!=="form"); $("payc").classList.toggle("hide", n!=="pay"); window.scrollTo(0,0); }
+function el(tag, text, cls){ const e=document.createElement(tag); if(text!=null) e.textContent=text; if(cls) e.className=cls; return e; }
+
+async function signIn(){
+  const {error} = await sb.auth.signInWithPassword({email:$("em").value.trim(), password:$("pw").value});
+  if(error) $("ea").textContent = error.message; else boot();
+}
+async function signUp(){
+  const {data:d, error} = await sb.auth.signUp({email:$("em").value.trim(), password:$("pw").value});
+  if(error) $("ea").textContent = error.message;
+  else if(!d.session) $("ea").textContent = "Account created. Check your email to confirm, then sign in.";
+  else boot();
+}
+async function signOut(){ await sb.auth.signOut(); location.reload(); }
+
+async function boot(){
+  const {data:{session}} = await sb.auth.getSession();
+  if(!session) return;
+  $("auth").classList.add("hide"); $("app").classList.remove("hide"); $("out").classList.remove("hide");
+  const {data:a} = await sb.from("admins").select("user_id").maybeSingle();
+  isAdmin = !!a; $("admin").classList.toggle("hide", !isAdmin);
+  loadMine(); loadEnq(); if(isAdmin) loadAll();
+}
+
+function shrink(file, max){
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, (max||1280)/Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url);
+      c.toBlob(b => b ? res(b) : rej(new Error("Could not read image")), "image/jpeg", 0.8);
+    };
+    img.onerror = () => rej(new Error("Not a valid image"));
+    img.src = url;
+  });
+}
+async function uploadPhotos(uid, lid){
+  const files = Array.from($("ph").files).slice(0,4), paths = [];
+  try{
+    for(let i=0;i<files.length;i++){
+      const blob = await shrink(files[i]), path = uid+"/"+lid+"/"+(i+1)+".jpg";
+      const {error} = await sb.storage.from(BUCKET).upload(path, blob, {contentType:"image/jpeg"});
+      if(error) throw error; paths.push(path);
+    }
+  }catch(e){ if(paths.length) await sb.storage.from(BUCKET).remove(paths); throw e; }
+  return paths;
+}
+async function putDoc(path, file){
+  let blob, ct;
+  if(file.type === "application/pdf"){
+    if(file.size > 5*1024*1024) throw new Error(file.name + " is over 5 MB");
+    blob = file; ct = "application/pdf";
+  } else { blob = await shrink(file, 1600); ct = "image/jpeg"; }
+  const full = path + (ct === "application/pdf" ? ".pdf" : ".jpg");
+  const {error} = await sb.storage.from(DOCS).upload(full, blob, {contentType: ct});
+  if(error) throw error;
+  return full;
+}
+async function uploadDocs(uid, lid){
+  const done = [];
+  try{
+    const idDoc = await putDoc(uid+"/"+lid+"/id", $("idf").files[0]); done.push(idDoc);
+    const papers = [], files = Array.from($("pf").files).slice(0,3);
+    for(let i=0;i<files.length;i++){ const f = await putDoc(uid+"/"+lid+"/paper"+(i+1), files[i]); done.push(f); papers.push(f); }
+    return {idDoc, papers};
+  }catch(e){ if(done.length) await sb.storage.from(DOCS).remove(done); throw e; }
+}
+function thumbs(paths){
+  const w = el("div", null, "ph");
+  (paths||[]).forEach(p => { const i = document.createElement("img"); i.loading="lazy"; i.alt="Property photo"; i.src = sb.storage.from(BUCKET).getPublicUrl(p).data.publicUrl; w.appendChild(i); });
+  return w;
+}
+function toFee(){
+  data = {type:$("type").value, area:$("area").value.trim(), price:Number($("price").value), phone:$("phone").value.trim(), description:$("desc").value.trim()};
+  if(!data.area || !(data.price>0) || data.phone.length<9){ $("e1").textContent="Fill in the area, price and a valid WhatsApp number."; return; }
+  if(!$("agree").checked){ $("e1").textContent="Please read and accept the privacy notice."; return; }
+  if(!$("idf").files.length || !$("pf").files.length){ $("e1").textContent="Add your ID and at least one property paper."; return; }
+  $("e1").textContent=""; ref = "VER-" + Math.random().toString(36).slice(2,7).toUpperCase();
+  $("ref").textContent = ref; show("pay");
+}
+async function submitPay(){
+  const code = $("code").value.trim();
+  if(code.length<6){ $("e2").textContent="Enter the confirmation code from your EcoCash SMS."; return; }
+  $("paid").disabled = true; $("e2").textContent="";
+  const fail = m => { $("paid").disabled=false; $("e2").textContent=m; };
+  const {data:{user}} = await sb.auth.getUser();
+  const lid = crypto.randomUUID();
+  let photos = [], docs = null;
+  try{ photos = await uploadPhotos(user.id, lid); }
+  catch(e){ return fail("Photo upload failed: "+e.message); }
+  try{ docs = await uploadDocs(user.id, lid); }
+  catch(e){ if(photos.length) await sb.storage.from(BUCKET).remove(photos); return fail("Document upload failed: "+e.message); }
+  const cleanup = async () => {
+    if(photos.length) await sb.storage.from(BUCKET).remove(photos);
+    await sb.storage.from(DOCS).remove([docs.idDoc, ...docs.papers]);
+  };
+  const {data:l, error:le} = await sb.from("property_listings").insert({id:lid, photos, type:data.type, area:data.area, price:data.price, phone:data.phone, description:data.description}).select("id").single();
+  if(le){ await cleanup(); return fail("Could not save listing: "+le.message); }
+  const {error} = await sb.from("verifications").insert({listing_id:l.id, ref, type:data.type, area:data.area, price:data.price, phone:data.phone, fee:FEE_USD, ecocash_code:code, id_doc:docs.idDoc, paper_docs:docs.papers, consent_version:PRIVACY_VERSION});
+  if(error){ await sb.from("property_listings").delete().eq("id", l.id); await cleanup(); return fail("Could not save: "+error.message); }
+  $("paid").disabled = false;
+  ["area","price","phone","desc","code","ph","idf","pf"].forEach(i=>$(i).value=""); $("agree").checked=false; show("form"); loadMine(); if(isAdmin) loadAll();
+}
+
+async function loadMine(){
+  const box = $("mine");
+  const {data:rows, error} = await sb.from("verifications").select("*, property_listings(photos)").order("created_at",{ascending:false});
+  box.replaceChildren();
+  if(error){ box.textContent = error.message; return; }
+  const mine = rows.filter(r => true);
+  if(!mine.length){ box.textContent = "Nothing yet. Start a verification above."; return; }
+  mine.forEach(r => { if(isAdmin) return; box.appendChild(rowFor(r,false)); });
+  if(isAdmin) box.textContent = "You are signed in as owner. See the owner panel below.";
+}
+async function loadEnq(){
+  const box = $("enq");
+  const {data:rows, error} = await sb.from("enquiries").select("*, property_listings(type,area)").order("created_at",{ascending:false});
+  box.replaceChildren();
+  if(error){ box.textContent = error.message; return; }
+  if(!rows.length){ box.textContent = "No enquiries yet."; return; }
+  rows.forEach(r => {
+    const d = el("div", null, "row"), pl = r.property_listings || {};
+    d.appendChild(el("b", r.name + (r.country ? " (" + r.country + ")" : "") + " · " + (pl.type||"") + " in " + (pl.area||"")));
+    if(r.message) d.appendChild(el("div", r.message));
+    const w = el("button","Reply on WhatsApp","sm alt");
+    w.onclick = () => window.open("https://wa.me/" + r.whatsapp.replace(/\D/g,""), "_blank");
+    d.appendChild(w); box.appendChild(d);
+  });
+}
+async function loadAll(){
+  const box = $("all");
+  const {data:rows, error} = await sb.from("verifications").select("*, property_listings(photos)").order("created_at",{ascending:false});
+  box.replaceChildren();
+  if(error){ box.textContent = error.message; return; }
+  if(!rows.length){ box.textContent = "No submissions yet."; return; }
+  rows.forEach(r => box.appendChild(rowFor(r,true)));
+}
+async function loadPub(){
+  const box = $("pub");
+  const {data:rows, error} = await sb.from("property_listings").select("*").eq("verified", true).order("created_at",{ascending:false});
+  box.replaceChildren();
+  if(error){ box.textContent = error.message; return; }
+  if(!rows.length){ box.textContent = "No verified listings yet."; return; }
+  rows.forEach(r => {
+    const d = el("div", null, "row");
+    d.appendChild(el("b", r.type + " in " + r.area + " · $" + r.price));
+    if(r.description) d.appendChild(el("div", r.description));
+    if(r.photos && r.photos.length) d.appendChild(thumbs(r.photos));
+    d.appendChild(el("span", "Verified", "badge verified"));
+    const w = el("button","Contact seller on WhatsApp","sm alt");
+    w.onclick = () => window.open("https://wa.me/" + r.phone.replace(/\D/g,"").replace(/^0/,"263") + "?text=" + encodeURIComponent("Hi, I saw your verified " + r.type + " in " + r.area + " on Stands & Homes."), "_blank");
+    d.appendChild(w); box.appendChild(d);
+  });
+}
+function rowFor(r, admin){
+  const d = el("div", null, "row");
+  d.appendChild(el("b", r.type + " in " + r.area + " · $" + r.price));
+  d.appendChild(el("div", "Ref " + r.ref + (admin ? " · EcoCash code " + r.ecocash_code + " · " + r.phone + " · Agreed to privacy notice " + (r.consent_version||"?") + " on " + new Date(r.consent_at).toLocaleDateString() : "")));
+  const ph = r.property_listings && r.property_listings.photos;
+  if(ph && ph.length) d.appendChild(thumbs(ph));
+  d.appendChild(el("span", LABEL[r.status], "badge " + r.status));
+  if(admin){
+    const next = {payment_pending:["Confirm payment","paid"], paid:["Visit booked","visit_booked"], visit_booked:["Mark verified","verified"]}[r.status];
+    const wrap = el("div");
+    if(next){ const b = el("button", next[0], "sm"); b.onclick = () => setStatus(r.id, next[1]); wrap.appendChild(b); }
+    if(r.status!=="verified" && r.status!=="rejected"){ const x = el("button","Reject","sm alt"); x.onclick = () => setStatus(r.id,"rejected"); wrap.appendChild(x); }
+    if(r.id_doc){
+      const links = el("div", null, "mut");
+      const v = el("button","View documents","sm alt");
+      v.onclick = async () => {
+        const paths = [r.id_doc, ...(r.paper_docs||[])], names = ["ID", ...(r.paper_docs||[]).map((_,i)=>"Paper "+(i+1))];
+        const {data:u, error} = await sb.storage.from(DOCS).createSignedUrls(paths, 300);
+        links.replaceChildren(); if(error){ links.textContent = error.message; return; }
+        u.forEach((x,i) => { const a = el("a", names[i]); a.href = x.signedUrl; a.target = "_blank"; a.rel = "noopener"; a.style.marginRight = "14px"; links.appendChild(a); });
+      };
+      wrap.appendChild(v);
+      if(r.status==="verified" || r.status==="rejected"){
+        const x = el("button","Delete documents","sm alt");
+        x.onclick = async () => {
+          if(!confirm("Permanently delete this seller's ID and papers?")) return;
+          await sb.storage.from(DOCS).remove([r.id_doc, ...(r.paper_docs||[])]);
+          const {error} = await sb.from("verifications").update({id_doc:null, paper_docs:[]}).eq("id", r.id);
+          if(error) alert(error.message); else loadAll();
+        };
+        wrap.appendChild(x);
+      }
+      wrap.appendChild(links);
+    }
+    const w = el("button","WhatsApp seller","sm alt"); w.onclick = () => window.open("https://wa.me/" + r.phone.replace(/\D/g,"").replace(/^0/,"263"), "_blank"); wrap.appendChild(w);
+    d.appendChild(wrap);
+  } else {
+    const w = el("button","Message us on WhatsApp","sm alt");
+    w.onclick = () => window.open("https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent("Hi, my verification ref is "+r.ref+"."),"_blank");
+    d.appendChild(w);
+  }
+  return d;
+}
+async function setStatus(id, status){
+  const {error} = await sb.from("verifications").update({status}).eq("id", id);
+  if(error) alert(error.message); else { loadAll(); loadPub(); }
+}
+loadPub();
+boot();
+</script>
+</body>
+</html>
