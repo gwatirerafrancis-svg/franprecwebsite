@@ -1,1 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seller verification – prototype</title>
+<style>
+:root{--bg:#f3f1ec;--ink:#1d2a24;--mut:#66726b;--card:#fff;--line:#d9d5ca;--g:#1f6b4a;--g2:#e3f1ea;--amb:#b7791f;--amb2:#fbf0d9;--red:#a63a2b}
+@media (prefers-color-scheme:dark){:root{--bg:#141a17;--ink:#eef2ef;--mut:#9aa7a0;--card:#1c2420;--line:#2e3a34;--g:#4fb386;--g2:#1d3329;--amb:#e0a84a;--amb2:#33291a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,'Times New Roman',serif}
+.wrap{max-width:480px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:24px;margin:8px 0 4px}
+h2{font-size:18px;margin:0 0 8px}
+p{margin:0 0 12px}
+.mut{color:var(--mut);font-size:14px;font-family:system-ui,sans-serif}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:14px 0}
+label{display:block;font:600 14px system-ui,sans-serif;margin:12px 0 4px}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+button{font:600 16px system-ui,sans-serif;border:0;border-radius:8px;padding:14px;width:100%;margin-top:14px;background:var(--g);color:#fff;cursor:pointer}
+button.alt{background:transparent;color:var(--g);border:1px solid var(--g)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--amb);outline-offset:2px}
+.steps{display:flex;gap:6px;margin:8px 0 4px}
+.steps i{flex:1;height:5px;border-radius:3px;background:var(--line)}
+.steps i.on{background:var(--g)}
+.fee{font-size:36px;font-weight:700;margin:4px 0}
+.pay{background:var(--g2);border-radius:8px;padding:12px 14px;font-family:system-ui,sans-serif;font-size:15px}
+.pay b{font-size:18px}
+ol{padding-left:20px;margin:8px 0;font-family:system-ui,sans-serif;font-size:15px}
+.badge{display:inline-block;padding:4px 10px;border-radius:20px;font:600 13px system-ui,sans-serif}
+.pend{background:var(--amb2);color:var(--amb)}
+.ok{background:var(--g2);color:var(--g)}
+.hide{display:none}
+.err{color:var(--red);font:14px system-ui,sans-serif;margin-top:6px}
+.admin{border:1px dashed var(--amb);background:var(--amb2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="mut">Stands &amp; Homes · Masvingo</div>
+  <h1 id="title">List your property</h1>
+  <div class="steps"><i id="s1" class="on"></i><i id="s2"></i><i id="s3"></i></div>
 
+  <!-- Step 1 -->
+  <section id="v1" class="card">
+    <h2>Property details</h2>
+    <label for="type">Type</label>
+    <select id="type"><option>Stand</option><option>House</option></select>
+    <label for="area">Area in Masvingo</label>
+    <input id="area" placeholder="e.g. Rujeko">
+    <label for="price">Asking price (USD)</label>
+    <input id="price" type="number" inputmode="numeric" placeholder="e.g. 8500">
+    <label for="phone">Your WhatsApp number</label>
+    <input id="phone" type="tel" placeholder="07...">
+    <div id="e1" class="err"></div>
+    <button onclick="toFee()">Continue to verification fee</button>
+  </section>
+
+  <!-- Step 2 -->
+  <section id="v2" class="card hide">
+    <h2>Verification fee</h2>
+    <p class="mut">Every listing is checked before buyers see it: your ID, the papers, and a site visit.</p>
+    <div class="fee" id="fee"></div>
+    <div class="pay">
+      Pay by EcoCash to <b id="num"></b><br>
+      Reference: <b id="ref"></b>
+    </div>
+    <ol>
+      <li>Send the fee by EcoCash.</li>
+      <li>Enter the EcoCash confirmation code below.</li>
+      <li>We confirm payment, then book your site visit.</li>
+    </ol>
+    <label for="code">EcoCash confirmation code</label>
+    <input id="code" placeholder="e.g. MP261213.1234.A12345">
+    <div id="e2" class="err"></div>
+    <button onclick="submitPay()">I have paid</button>
+    <button class="alt" onclick="go(1)">Back</button>
+  </section>
+
+  <!-- Step 3 -->
+  <section id="v3" class="card hide">
+    <span id="badge" class="badge pend">Waiting for payment check</span>
+    <h2 style="margin-top:12px" id="stTitle">Payment received for review</h2>
+    <p id="stText">We will confirm your EcoCash payment, then contact you on WhatsApp to book a site visit. Your listing stays hidden until verified.</p>
+    <p class="mut" id="sum"></p>
+    <button id="wa" class="alt" onclick="openWA()">Message us on WhatsApp</button>
+    <button class="alt" onclick="reset()">Start over</button>
+  </section>
+
+  <!-- Owner demo -->
+  <section id="adm" class="card admin hide">
+    <h2>Owner panel (demo)</h2>
+    <p class="mut">This is what you would see. In the real app this sits behind your admin login.</p>
+    <button onclick="advance()" id="advBtn">Confirm payment</button>
+  </section>
+</div>
+
+<script>
+// ---- Settings: change these ----
+const FEE_USD = 10;                 // verification fee
+const ECOCASH_NUMBER = "0773204641"; // number sellers pay to
+const WHATSAPP = "263713024131";     // 0713024131 in international format
+// --------------------------------
+const $ = id => document.getElementById(id);
+let stage = 0, data = {}, ref = "";
+$("fee").textContent = "$" + FEE_USD;
+$("num").textContent = ECOCASH_NUMBER;
+
+function go(n){
+  [1,2,3].forEach(i => {
+    $("v"+i).classList.toggle("hide", i!==n);
+    $("s"+i).classList.toggle("on", i<=n);
+  });
+  $("title").textContent = ["","List your property","Pay verification fee","Verification status"][n];
+  $("adm").classList.toggle("hide", n!==3);
+  window.scrollTo(0,0);
+}
+function toFee(){
+  data = {type:$("type").value, area:$("area").value.trim(), price:$("price").value, phone:$("phone").value.trim()};
+  if(!data.area||!data.price||data.phone.length<9){ $("e1").textContent="Fill in the area, price and a valid WhatsApp number."; return; }
+  $("e1").textContent="";
+  ref = "VER-" + Math.random().toString(36).slice(2,7).toUpperCase();
+  $("ref").textContent = ref;
+  go(2);
+}
+function submitPay(){
+  if($("code").value.trim().length<6){ $("e2").textContent="Enter the confirmation code from your EcoCash SMS."; return; }
+  $("e2").textContent="";
+  data.code = $("code").value.trim();
+  $("sum").textContent = data.type + " in " + data.area + " · $" + data.price + " · Ref " + ref;
+  stage = 0; render(); go(3);
+}
+function advance(){
+  if(stage<2) stage++;
+  render();
+}
+function render(){
+  const b = $("badge");
+  if(stage===0){ b.className="badge pend"; b.textContent="Waiting for payment check"; $("stTitle").textContent="Payment received for review"; $("advBtn").textContent="Confirm payment";}
+  if(stage===1){ b.className="badge pend"; b.textContent="Site visit to be booked"; $("stTitle").textContent="Payment confirmed"; $("stText").textContent="We will contact you on WhatsApp to arrange the site visit and check your papers."; $("advBtn").textContent="Mark as verified";}
+  if(stage===2){ b.className="badge ok"; b.textContent="Verified"; $("stTitle").textContent="Your listing is live"; $("stText").textContent="Buyers in Zimbabwe and abroad can now see it with the Verified badge."; $("advBtn").classList.add("hide");}
+}
+function openWA(){
+  const t = encodeURIComponent("Hi, my verification ref is " + ref + " for my " + data.type + " in " + data.area + ".");
+  window.open("https://wa.me/" + WHATSAPP + "?text=" + t, "_blank");
+}
+function reset(){ stage=0; $("advBtn").classList.remove("hide"); ["area","price","phone","code"].forEach(i=>$(i).value=""); go(1); }
+go(1);
+</script>
+</body>
+</html>
